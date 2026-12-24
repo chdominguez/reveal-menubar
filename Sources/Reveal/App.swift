@@ -101,15 +101,11 @@ struct MenuView: View {
             HStack(spacing: 6) {
                 TextField("Path", text: $path)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit(submit)
-                Button("Reveal", action: submit).disabled(path.isEmpty)
+                    .onSubmit { submit() }
+                RevealButton { submit(on: $0) }.disabled(path.isEmpty)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-
-            SystemPicker()
-                .padding(.horizontal, 8)
-                .padding(.bottom, 4)
 
             if store.busy {
                 Text("Looking…").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
@@ -145,9 +141,9 @@ struct MenuView: View {
         .onAppear { store.refreshSystems() }
     }
 
-    private func submit() {
+    private func submit(on target: Target? = nil) {
         guard !path.isEmpty else { return }
-        store.reveal(path, on: store.target)
+        store.reveal(path, on: target)
         path = ""
         close()
     }
@@ -157,23 +153,24 @@ struct MenuView: View {
     }
 }
 
-/// Where to look for the typed path: automatic, or strictly one mounted system.
-struct SystemPicker: View {
+/// Split button: a click reveals automatically (nil), the chevron forces one mounted system.
+struct RevealButton: View {
     @EnvironmentObject var store: Store
+    let action: (Target?) -> Void
 
     var body: some View {
-        Picker("Look in", selection: $store.target) {
-            Label("Automatic", systemImage: "wand.and.stars").tag(Target?.none)
-            Divider()
-            ForEach(store.systems) { s in
-                Label(s.name, systemImage: s.symbol).tag(Target?.some(s.target))
+        Menu("Reveal") {
+            Section("Reveal on") {
+                ForEach(store.systems) { s in
+                    Button { action(s.target) } label: { Label(s.name, systemImage: s.symbol) }
+                }
             }
-            if let t = store.target, !store.systems.contains(where: { $0.id == t.id }) {
-                Label("\(t.name) (not mounted)", systemImage: "exclamationmark.triangle").tag(Target?.some(t))
-            }
+            .labelStyle(.titleAndIcon)
+        } primaryAction: {
+            action(nil)
         }
-        .labelStyle(.titleAndIcon)
-        .help("Pick a system to look only there, with no guessing")
+        .fixedSize()
+        .help("Click to find it automatically, or use the arrow to pick the system")
     }
 }
 

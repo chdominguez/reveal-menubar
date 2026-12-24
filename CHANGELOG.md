@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 (2026-12-24)
+
+- The **Look in** dropdown is now a split button. Return or **Reveal** finds the path automatically, and the
+  arrow offers **Reveal on** to force a specific mounted system.
+- A frozen network share no longer leaves a lookup hanging. After 8 seconds Reveal says which system is not
+  responding, and the others keep working.
+
 ## 1.0.0 (2026-12-24)
 
 First public release.

@@ -7,7 +7,7 @@
     <a href="https://github.com/chdominguez/reveal-menubar/actions/workflows/ci.yml"><img src="https://github.com/chdominguez/reveal-menubar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
   </p>
-  <img src="docs/menu.png" width="400" alt="The Reveal menu with a path and a chosen system">
+  <img src="docs/menu.png" width="400" alt="The Reveal menu with a path and the split Reveal button">
 </div>
 
 Your server prints `/home/ana/reports/q4.pdf`. On your Mac that file lives at `/Volumes/home/reports/q4.pdf`.
@@ -25,22 +25,23 @@ Requires macOS 15 or later, on Apple silicon or Intel.
 ## Use
 
 - **From the clipboard:** copy a path anywhere and press <kbd>⌃⌥⌘F</kbd>. You can change the hotkey in Settings.
-- **By hand:** click the menu bar icon, type a path and press Return.
+- **By hand:** click the menu bar icon, paste a path and press Return.
 
 Quotes, `file://` URLs, `~` and line numbers such as `main.swift:42` are all understood.
 
 ### Choose where to look
 
-Two servers can easily have the same path. The **Look in** menu lists what is mounted right now: this Mac,
-external volumes, and each server with all its shares.
+Two servers can easily have the same path, so the **Reveal** button has two parts:
 
-| Look in | What happens |
+| Action | What happens |
 | --- | --- |
-| **Automatic** | Tries this Mac, then your mappings. Mounts a missing SMB share, and opens the closest existing folder if the file is gone. |
-| **A specific system** | Looks only there. If the file isn't there, Reveal tells you and opens nothing. |
+| Press Return or click **Reveal** | Automatic. Tries this Mac, then your mappings. Mounts a missing SMB share, and opens the closest existing folder if the file is gone. |
+| Click the arrow and pick a system under **Reveal on** | Looks only there. If the file isn't there, Reveal tells you and opens nothing. |
 
-The choice applies to typed paths. The clipboard hotkey always uses Automatic. Recent items remember
-the system they were found on.
+The arrow lists what is mounted right now: this Mac, external volumes, and each server with all its shares.
+The clipboard hotkey is always automatic. Recent items remember the system you picked for them.
+
+If a server is mounted but frozen, Reveal gives up after 8 seconds and tells you which one is not responding.
 
 ### Mappings
 

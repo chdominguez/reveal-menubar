@@ -90,4 +90,46 @@ final class ResolverTests: XCTestCase {
         }
         XCTAssertEqual(p, tmp + "/home/docs/a.txt")
     }
+
+    // MARK: Frozen shares
+
+    func testFrozenShareTimesOutAndOthersStillWork() {
+        let thaw = DispatchSemaphore(value: 0)
+        let frozen = nasB.mountPoint + "/"
+        let probe = FileProbe(timeout: 0.2) { path in
+            if path.hasPrefix(frozen) { thaw.wait(); thaw.signal() }
+            return FileProbe.stat(path)
+        }
+        var r = resolver([nasA, nasB])
+        r.probe = probe
+        let a = MountedSystem.group([nasA])[0].target, b = MountedSystem.group([nasB])[0].target
+
+        guard case .notResponding(let names) = r.resolve("/home/ana/docs/a.txt", on: b).0 else { return XCTFail() }
+        XCTAssertEqual(names, ["beta"])
+        guard case .revealed = r.resolve("/home/ana/docs/a.txt", on: a).0 else { return XCTFail() }
+
+        // Known to be frozen: fails at once
+        let start = Date()
+        guard case .notResponding = r.resolve("/home/ana/docs/a.txt", on: b).0 else { return XCTFail() }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.15)
+
+        // Works again once the share recovers
+        thaw.signal()
+        let recovered = expectation(description: "recovered")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { recovered.fulfill() }
+        wait(for: [recovered], timeout: 2)
+        guard case .revealed = r.resolve("/home/ana/docs/a.txt", on: b).0 else { return XCTFail() }
+    }
+
+    func testAutomaticDoesNotOfferParentWhenShareIsFrozen() {
+        let probe = FileProbe(timeout: 0.1) { path in
+            if path.hasSuffix("/slow.txt") { Thread.sleep(forTimeInterval: 0.5) }
+            return FileProbe.stat(path)
+        }
+        var r = resolver([nasA])
+        r.probe = probe
+        guard case .notResponding = r.resolve("/home/ana/docs/slow.txt", mount: false).0 else {
+            return XCTFail()
+        }
+    }
 }

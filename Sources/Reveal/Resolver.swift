@@ -12,6 +12,7 @@ enum Outcome {
     case revealed(String)
     case parent(String, wanted: String)
     case notMounted([String])
+    case notResponding([String])
     case notFound(String)
     case notOn(String, system: String)
     case ambiguous([String])
@@ -22,6 +23,7 @@ enum Outcome {
         case .revealed: return nil
         case .parent(let p, _): return "Closest match: \(p)"
         case .notMounted(let shares): return "Not mounted: \(shares.joined(separator: ", "))"
+        case .notResponding(let systems): return "Not responding: \(systems.joined(separator: ", "))"
         case .notFound(let p): return "Not found: \(p)"
         case .notOn(let p, let system): return "Not on \(system): \(p)"
         case .ambiguous(let hits): return "Several matches, add a mapping: \(hits.joined(separator: ", "))"
@@ -36,8 +38,43 @@ struct Resolver {
     var server: String
     var currentMounts: () -> [Mount] = Mount.current
 
-    private var fm: FileManager { .default }
-    private func exists(_ p: String) -> Bool { fm.fileExists(atPath: p) }
+    var probe = FileProbe.shared
+
+    /// Systems that timed out during one lookup.
+    private final class Unresponsive { var names: [String] = [] }
+    private var unresponsive = Unresponsive()
+
+    init(mappings: [Mapping], server: String, currentMounts: @escaping () -> [Mount] = Mount.current,
+         probe: FileProbe = .shared) {
+        self.mappings = mappings
+        self.server = server
+        self.currentMounts = currentMounts
+        self.probe = probe
+    }
+
+    private func kind(_ p: String) -> FileProbe.Kind {
+        let mount = networkMounts()
+            .filter { Self.remainder(p, below: $0.mountPoint) != nil }
+            .max { $0.mountPoint.count < $1.mountPoint.count }
+        if let kind = probe.kind(of: p, volume: mount?.mountPoint ?? p) { return kind }
+        let name = mount.map { MountedSystem.displayName($0.host) } ?? p
+        if !unresponsive.names.contains(name) { unresponsive.names.append(name) }
+        return .missing
+    }
+
+    private func exists(_ p: String) -> Bool { kind(p) != .missing }
+
+    /// Runs one lookup. If a system timed out, a miss or a nearby folder proves nothing, so say that instead.
+    private func reportingTimeouts(_ lookup: (Resolver) -> (Outcome, String)) -> (Outcome, String) {
+        var fresh = self
+        fresh.unresponsive = Unresponsive()
+        let (outcome, cleaned) = lookup(fresh)
+        let names = fresh.unresponsive.names
+        switch outcome {
+        case .revealed, .ambiguous: return (outcome, cleaned)
+        default: return (names.isEmpty ? outcome : .notResponding(names), cleaned)
+        }
+    }
 
     // MARK: Rule 1: clean
 
@@ -131,6 +168,10 @@ struct Resolver {
     /// Resolves `raw` strictly inside the chosen system: no other system is searched, nothing gets
     /// mounted, and a miss is reported instead of falling back to a nearby folder.
     func resolve(_ raw: String, on target: Target) -> (Outcome, String) {
+        reportingTimeouts { $0.lookUp(raw, on: target) }
+    }
+
+    private func lookUp(_ raw: String, on target: Target) -> (Outcome, String) {
         let p = unwrap(raw)
         guard !p.isEmpty else { return (.empty, p) }
         guard let system = MountedSystem.group(currentMounts()).first(where: { $0.id == target.id }) else {
@@ -207,6 +248,10 @@ struct Resolver {
     // MARK: Automatic (rules 2–7)
 
     func resolve(_ raw: String, mount: Bool = true) -> (Outcome, String) {
+        reportingTimeouts { $0.lookUp(raw, mount: mount) }
+    }
+
+    private func lookUp(_ raw: String, mount: Bool) -> (Outcome, String) {
         let p = clean(raw)
         guard !p.isEmpty else { return (.empty, p) }
 
@@ -267,8 +312,7 @@ struct Resolver {
         var dir = (path as NSString).deletingLastPathComponent
         let blocked: Set<String> = ["/", "/Volumes"]
         while dir.count >= floor.count, !blocked.contains(dir) {
-            var isDir: ObjCBool = false
-            if fm.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue { return dir }
+            if kind(dir) == .directory { return dir }
             let up = (dir as NSString).deletingLastPathComponent
             if up == dir { break }
             dir = up

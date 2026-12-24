@@ -37,8 +37,6 @@ final class Store: ObservableObject {
     @Published var mappings: [Mapping] { didSet { save(mappings, "mappings") } }
     @Published var server: String { didSet { d.set(server, forKey: "server") } }
     @Published var recents: [Recent] { didSet { save(recents, "recents") } }
-    /// System the typed path is looked up on; nil means automatic.
-    @Published var target: Target? { didSet { save(target, "target") } }
     @Published private(set) var systems: [MountedSystem] = []
     @Published var shortcut: Shortcut { didSet { save(shortcut, "shortcut"); HotKey.shared.register(shortcut) } }
     @Published var message: String?
@@ -49,7 +47,6 @@ final class Store: ObservableObject {
         server = UserDefaults.standard.string(forKey: "server") ?? ""
         recents = Self.load("recents")
             ?? (UserDefaults.standard.stringArray(forKey: "history") ?? []).map { Recent(path: $0) }   // 1.0 beta format
-        target = Self.load("target")
         shortcut = Self.load("shortcut") ?? .default
     }
 
