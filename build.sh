@@ -8,14 +8,18 @@ cd "$(dirname "$0")"
 MODE="${1:-app}"
 case "$MODE" in app|install|dmg) ;; *) sed -n '2,4p' "$0"; exit 2 ;; esac
 
-ARCHS=(--arch arm64 --arch x86_64)
-swift build -c release --product Reveal "${ARCHS[@]}"
-BIN="$(swift build -c release --product Reveal "${ARCHS[@]}" --show-bin-path)/Reveal"
+# One build per architecture, merged with lipo: SwiftPM's own multi-arch build fails on Xcode 16.
+build() { swift build -c release --triple "$1-apple-macosx15.0" --scratch-path ".build/$1" "${@:2}"; }
+build arm64 & ARM=$!
+build x86_64 & INTEL=$!
+wait $ARM
+wait $INTEL
 
 APP=build/Reveal.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Reveal"
+lipo -create -output "$APP/Contents/MacOS/Reveal" \
+    "$(build arm64 --show-bin-path)/Reveal" "$(build x86_64 --show-bin-path)/Reveal"
 strip -S -x "$APP/Contents/MacOS/Reveal" 2>/dev/null
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns LICENSE "$APP/Contents/Resources/"
